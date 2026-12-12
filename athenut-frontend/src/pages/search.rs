@@ -72,16 +72,21 @@ async fn perform_search(query: &str) -> Result<Vec<SearchResult>, String> {
     };
 
     if !response.ok() {
-        if response.status() == 402 {
-            // The backend rejected the proof, but a 402 does not prove it
-            // was redeemed (it could be a keyset mismatch or backend
-            // misconfiguration). Leave it PendingSpent and let the mint
+        let status = response.status();
+        if wallet::proof_fate_unknown(status) {
+            // A 402 or 5xx does not say whether the proof was redeemed: a
+            // 402 could be a keyset mismatch, and a 5xx can come after the
+            // mint already spent it. Leave it PendingSpent and let the mint
             // decide: spent proofs are dropped, the rest recovered.
             wallet::reclaim_pending_proofs().await;
-            return Err("Payment Required: Proof rejected".to_string());
+            if status == 402 {
+                return Err("Payment Required: Proof rejected".to_string());
+            }
+        } else {
+            // Rejected before the mint touched the proof, put it back.
+            wallet::settle_search_proof(y, false).await;
         }
-        wallet::settle_search_proof(y, false).await;
-        return Err(format!("Search failed with status {}", response.status()));
+        return Err(format!("Search failed with status {status}"));
     }
 
     match response.json::<Vec<SearchResult>>().await {

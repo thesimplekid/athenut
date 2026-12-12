@@ -167,13 +167,20 @@ async fn mark_spent_proofs(wallet: &Wallet) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether a failed search response leaves it unknown if the proof was
+/// redeemed. Other 4xx responses are sent before the mint touches the proof.
+pub fn proof_fate_unknown(status: u16) -> bool {
+    status == 402 || status >= 500
+}
+
 /// Settle proofs stuck in `PendingSpent` — a tab closed mid-search, or the
-/// backend returned 402 without us knowing whether the proof was redeemed.
+/// backend returned 402 or 5xx without us knowing whether the proof was
+/// redeemed.
 /// Asks the mint which ones were actually spent (those are dropped), then
 /// swaps the rest into fresh proofs: their tokens already left the browser
 /// in a request header, so they must be rotated, not just un-marked. If the
 /// swap fails they are left unspent; the mint's double-spend check still
-/// protects them, and the next 402 lands back here.
+/// protects them, and the next 402 or 5xx lands back here.
 pub async fn reclaim_pending_proofs() {
     let pending_proofs = || async {
         let infos = db()
@@ -376,4 +383,18 @@ pub fn invoice_amount_sats(invoice: &str) -> Option<u64> {
     invoice
         .amount_milli_satoshis()
         .map(|msats| msats.div_ceil(1000))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_402_and_5xx_leave_the_proof_fate_unknown() {
+        assert!(proof_fate_unknown(402));
+        assert!(proof_fate_unknown(500));
+        assert!(proof_fate_unknown(502));
+        assert!(!proof_fate_unknown(400));
+        assert!(!proof_fate_unknown(414));
+    }
 }

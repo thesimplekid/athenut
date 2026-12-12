@@ -509,6 +509,13 @@ async fn handle_cashu_payment(
         .melt(&melt_request)
         .await
         .map_err(|e| {
+            if is_proof_rejection(&e) {
+                // The proof cannot pay for this search. Answer 402 so the
+                // client checks its state with the mint instead of treating
+                // it as a server fault and keeping the proof as unspent.
+                tracing::warn!("Proof rejected: {}", e);
+                return payment_required_response();
+            }
             tracing::error!("Failed to melt: {}", e);
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -655,6 +662,15 @@ async fn handle_mpp_payment(
     );
 
     Ok((StatusCode::OK, response_headers, Json(results)))
+}
+
+/// Whether a melt error means the submitted proof is already spent or locked
+/// in another melt, as opposed to an internal failure.
+fn is_proof_rejection(err: &cdk::Error) -> bool {
+    matches!(
+        err,
+        cdk::Error::TokenAlreadySpent | cdk::Error::TokenPending
+    )
 }
 
 /// Build the JSON body for 402 Payment Required responses.
@@ -870,6 +886,13 @@ impl From<KagiSearchResult> for SearchResult {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn spent_and_pending_proofs_are_rejections_not_server_errors() {
+        assert!(is_proof_rejection(&cdk::Error::TokenAlreadySpent));
+        assert!(is_proof_rejection(&cdk::Error::TokenPending));
+        assert!(!is_proof_rejection(&cdk::Error::UnknownKeySet));
+    }
 
     #[test]
     fn kagi_v1_results_preserve_the_search_api_response() {
