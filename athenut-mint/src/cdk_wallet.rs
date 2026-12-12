@@ -140,7 +140,7 @@ impl MintPayment for CashuWalletBackend {
 
         let usd_price = get_usd_price()
             .await
-            .map_err(cdk_common::payment::Error::Lightning)?;
+            .map_err(cdk_common::payment::Error::Backend)?;
         let msats = cents_to_msats(self.cost_per_xsr_cents * amount.clone().to_u64(), usd_price);
 
         let amount_sats = Amount::new(msats, CurrencyUnit::Msat).convert_to(&CurrencyUnit::Sat)?;
@@ -154,7 +154,7 @@ impl MintPayment for CashuWalletBackend {
                 None,
             )
             .await
-            .map_err(|e| cdk_common::payment::Error::Lightning(Box::new(e)))?;
+            .map_err(|e| cdk_common::payment::Error::Backend(Box::new(e)))?;
 
         let quote_id = quote.id.clone();
         let quote_id_for_response = quote.id.clone();
@@ -184,7 +184,7 @@ impl MintPayment for CashuWalletBackend {
                 &value,
             )
             .await
-            .map_err(|e| cdk_common::payment::Error::Lightning(Box::new(e)))?;
+            .map_err(|e| cdk_common::payment::Error::Backend(Box::new(e)))?;
 
         tracing::debug!(
             quote_id = %quote_id,
@@ -277,7 +277,7 @@ impl MintPayment for CashuWalletBackend {
             OutgoingPaymentOptions::Custom(options) => {
                 let json_response = crate::kagi::search(&self.kagi_auth_token, &options.request)
                     .await
-                    .map_err(|e| cdk_common::payment::Error::Lightning(Box::new(e)))?;
+                    .map_err(|e| cdk_common::payment::Error::Backend(Box::new(e)))?;
 
                 Ok(MakePaymentResponse {
                     payment_lookup_id: PaymentIdentifier::CustomId(Uuid::new_v4().to_string()),
@@ -456,7 +456,7 @@ impl MintPayment for CashuWalletBackend {
             .wallet
             .check_mint_quote_status(quote_id)
             .await
-            .map_err(|e| cdk_common::payment::Error::Lightning(Box::new(e)))?;
+            .map_err(|e| cdk_common::payment::Error::Backend(Box::new(e)))?;
 
         tracing::info!(
             quote_id = %quote_id,
@@ -476,7 +476,7 @@ impl MintPayment for CashuWalletBackend {
                     .wallet
                     .mint(quote_id, SplitTarget::default(), None)
                     .await
-                    .map_err(|e| cdk_common::payment::Error::Lightning(Box::new(e)))?;
+                    .map_err(|e| cdk_common::payment::Error::Backend(Box::new(e)))?;
 
                 tracing::info!(quote_id = %quote_id, "Minted proofs for paid incoming quote");
 

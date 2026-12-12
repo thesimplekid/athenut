@@ -56,6 +56,8 @@ struct Store {
     #[serde(default)]
     keyset_counters: HashMap<String, u32>,
     #[serde(default)]
+    derivation_counters: HashMap<String, u32>,
+    #[serde(default)]
     transactions: HashMap<String, Transaction>,
     #[serde(default)]
     sagas: HashMap<String, WalletSaga>,
@@ -363,8 +365,12 @@ impl WalletDatabase<DbError> for LocalStorageWalletDatabase {
             for y in removed_ys {
                 s.proofs.remove(&y.to_string());
             }
-            for info in added {
-                s.proofs.insert(info.y.to_string(), info);
+            for mut info in added {
+                let key = info.y.to_string();
+                if info.derivation_index.is_none() {
+                    info.derivation_index = s.proofs.get(&key).and_then(|old| old.derivation_index);
+                }
+                s.proofs.insert(key, info);
             }
         })
         .await;
@@ -429,6 +435,22 @@ impl WalletDatabase<DbError> for LocalStorageWalletDatabase {
                 *counter
             })
             .await)
+    }
+
+    async fn increment_derivation_counter(
+        &self,
+        namespace: &str,
+        count: u32,
+    ) -> Result<u32, DbError> {
+        self.write(|store| {
+            let counter = store
+                .derivation_counters
+                .entry(namespace.to_owned())
+                .or_default();
+            *counter = counter.checked_add(count).ok_or(DbError::AmountOverflow)?;
+            Ok(*counter)
+        })
+        .await
     }
 
     async fn add_mint(
@@ -619,11 +641,11 @@ impl WalletDatabase<DbError> for LocalStorageWalletDatabase {
     async fn release_proofs(&self, operation_id: &Uuid) -> Result<(), DbError> {
         self.write(|s| {
             for info in s.proofs.values_mut() {
-                if info.used_by_operation.as_ref() == Some(operation_id) {
+                if info.used_by_operation.as_ref() == Some(operation_id)
+                    && matches!(info.state, State::Reserved | State::Pending)
+                {
                     info.used_by_operation = None;
-                    if info.state == State::Reserved {
-                        info.state = State::Unspent;
-                    }
+                    info.state = State::Unspent;
                 }
             }
         })
@@ -838,7 +860,7 @@ mod tests {
     #[tokio::test]
     async fn take_unspent_proof_claims_atomically() {
         let db = LocalStorageWalletDatabase::new();
-        let unit = CurrencyUnit::Custom("xsr".to_string());
+        let unit = CurrencyUnit::Custom("xsr".into());
         let info = proof_info(unit.clone());
         db.update_proofs(vec![info.clone()], vec![]).await.unwrap();
 
@@ -866,7 +888,7 @@ mod tests {
         );
 
         // A later write must not overwrite the backup.
-        let unit = CurrencyUnit::Custom("xsr".to_string());
+        let unit = CurrencyUnit::Custom("xsr".into());
         db.update_proofs(vec![proof_info(unit)], vec![])
             .await
             .unwrap();

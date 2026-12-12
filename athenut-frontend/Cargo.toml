@@ -9,8 +9,8 @@ description = "Athenut - Privacy-preserving search engine frontend"
 leptos = { version = "0.8", features = ["csr"] }
 leptos_router = "0.8"
 leptos_meta = "0.8"
-cdk = { version = "=0.17.0", default-features = false, features = ["wallet"] }
-cdk-common = { version = "=0.17.0", default-features = false, features = ["wallet"] }
+cdk = { version = "=0.18.8", default-features = false, features = ["wallet"] }
+cdk-common = { version = "=0.18.8", default-features = false, features = ["wallet"] }
 bip39 = { version = "2.1", features = ["rand"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -39,6 +39,6 @@ web-sys = { version = "0.3", features = [
 
 [dev-dependencies]
 # Pulls in cdk's generic WalletDatabase conformance test suite (wallet_db_test!)
-cdk-common = { version = "=0.17.0", default-features = false, features = ["wallet", "test"] }
+cdk-common = { version = "=0.18.8", default-features = false, features = ["wallet", "test"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 paste = "1"

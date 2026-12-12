@@ -18,7 +18,7 @@ pub static XSR_UNIT: LazyLock<CurrencyUnit> =
     LazyLock::new(|| CurrencyUnit::from_str("xsr").expect("xsr is a valid unit"));
 
 pub static XSR_COMMON_UNIT: LazyLock<CommonCurrencyUnit> =
-    LazyLock::new(|| CommonCurrencyUnit::Custom("xsr".to_string()));
+    LazyLock::new(|| CommonCurrencyUnit::Custom("xsr".into()));
 
 pub fn work_dir() -> Result<PathBuf> {
     let home_dir = home::home_dir().ok_or(anyhow!("Unknown home dir"))?;

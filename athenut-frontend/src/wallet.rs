@@ -32,7 +32,7 @@ pub fn api_base() -> &'static str {
 }
 
 pub fn unit() -> CurrencyUnit {
-    CurrencyUnit::Custom(UNIT.to_string())
+    CurrencyUnit::Custom(UNIT.into())
 }
 
 fn db_instance() -> Arc<LocalStorageWalletDatabase> {

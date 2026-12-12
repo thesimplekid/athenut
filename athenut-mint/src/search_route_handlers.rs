@@ -460,12 +460,16 @@ async fn handle_cashu_payment(
         method: "bolt11".to_string(),
         request: query.to_string(),
         unit: XSR_UNIT.clone(),
+        amount: None,
         extra: Value::Null,
     });
 
     let mint = &state.mint;
 
     let quote = mint.get_melt_quote(melt_quote_request).await.map_err(|e| {
+        if matches!(e, cdk::Error::RequestFieldTooLarge { .. }) {
+            return (StatusCode::URI_TOO_LONG, HeaderMap::new(), String::new());
+        }
         tracing::error!("Failed to get melt quote: {}", e);
         (
             StatusCode::INTERNAL_SERVER_ERROR,
