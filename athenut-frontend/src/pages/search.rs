@@ -10,13 +10,21 @@ use crate::{storage, wallet};
 
 const RESULTS_KEY: &str = "searchResults";
 
+fn deserialize_null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    T: Default + Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::deserialize(deserializer)?.unwrap_or_default())
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SearchResult {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub title: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub url: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub description: String,
     #[serde(default)]
     pub age: Option<String>,
@@ -283,5 +291,57 @@ pub fn SearchPage() -> impl IntoView {
 
             <Footer/>
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SearchResult;
+
+    #[test]
+    fn deserializes_null_and_missing_optional_fields() {
+        let json = r#"[
+            {
+                "url": "https://example.com/1",
+                "title": "With description",
+                "description": "A snippet",
+                "age": "2025-01-01T00:00:00Z"
+            },
+            {
+                "url": "https://example.com/2",
+                "title": "Null description",
+                "description": null,
+                "age": null
+            },
+            {
+                "url": null,
+                "title": null
+            }
+        ]"#;
+
+        let results: Vec<SearchResult> = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            results,
+            vec![
+                SearchResult {
+                    title: "With description".to_string(),
+                    url: "https://example.com/1".to_string(),
+                    description: "A snippet".to_string(),
+                    age: Some("2025-01-01T00:00:00Z".to_string()),
+                },
+                SearchResult {
+                    title: "Null description".to_string(),
+                    url: "https://example.com/2".to_string(),
+                    description: String::new(),
+                    age: None,
+                },
+                SearchResult {
+                    title: String::new(),
+                    url: String::new(),
+                    description: String::new(),
+                    age: None,
+                },
+            ]
+        );
     }
 }
