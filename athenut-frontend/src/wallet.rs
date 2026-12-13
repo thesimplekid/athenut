@@ -6,7 +6,9 @@ use std::sync::{Arc, OnceLock};
 use bip39::Mnemonic;
 use cdk::amount::SplitTarget;
 use cdk::nuts::{CurrencyUnit, PaymentMethod, Proof, PublicKey, State, Token};
-use cdk::wallet::{MintQuote, ReceiveOptions, Restored, Wallet};
+#[cfg(target_arch = "wasm32")]
+use cdk::wallet::RateLimiterManager;
+use cdk::wallet::{MintQuote, ReceiveOptions, Restored, Wallet, WalletBuilder};
 use cdk::Amount;
 use cdk_common::database::WalletDatabase;
 use cdk_common::mint_url::MintUrl;
@@ -89,7 +91,24 @@ pub fn set_seed_phrase(phrase: &str) -> Result<(), String> {
 pub fn wallet() -> Result<Wallet, String> {
     let mnemonic = Mnemonic::from_str(&seed_phrase()).map_err(|e| e.to_string())?;
     let seed = mnemonic.to_seed_normalized("");
-    Wallet::new(&mint_url(), unit(), db(), seed, None).map_err(|e| e.to_string())
+    let mint = MintUrl::from_str(&mint_url()).map_err(|e| e.to_string())?;
+    let builder = WalletBuilder::new()
+        .mint_url(mint)
+        .unit(unit())
+        .localstore(db())
+        .seed(seed);
+
+    #[cfg(target_arch = "wasm32")]
+    let builder = {
+        // CDK's persistent rate limiter starts a Tokio task outside the browser
+        // executor. Share an in-memory budget across wallets in this tab.
+        static RATE_LIMITER: OnceLock<RateLimiterManager> = OnceLock::new();
+        let limiter =
+            RATE_LIMITER.get_or_init(|| RateLimiterManager::new(Default::default(), None));
+        builder.with_rate_limiter(limiter.clone())
+    };
+
+    builder.build().map_err(|e| e.to_string())
 }
 
 /// Current spendable balance (number of searches).
